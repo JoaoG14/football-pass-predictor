@@ -1,0 +1,305 @@
+{
+  "splits": {
+    "train": [
+      "1874553",
+      "1886347",
+      "1899585",
+      "1925299",
+      "1927964",
+      "1959846",
+      "1986691",
+      "1996436",
+      "1996435",
+      "2006229",
+      "2006363",
+      "2007448",
+      "2007721"
+    ],
+    "val": [
+      "2010085",
+      "2011166",
+      "2013725"
+    ],
+    "test": [
+      "2015213",
+      "2016236",
+      "2017461"
+    ]
+  },
+  "pre_pass_lead_seconds": 0.3,
+  "ensemble_params": {
+    "weight_lgbm": 0.55,
+    "temperature": 0.9498916847761402
+  },
+  "test_full": {
+    "Nearest Teammate": {
+      "n_passes": 2206,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.2303,
+      "top3_acc": 0.6015,
+      "mrr": 0.4627,
+      "log_loss": 2.0172,
+      "brier_score": 0.8404,
+      "ece": 0.0055
+    },
+    "Heuristic Baseline": {
+      "n_passes": 2206,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.4075,
+      "top3_acc": 0.7425,
+      "mrr": 0.5995,
+      "log_loss": 1.789,
+      "brier_score": 0.7598,
+      "ece": 0.0112
+    },
+    "LightGBM (Full-Pitch)": {
+      "n_passes": 2206,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.553,
+      "top3_acc": 0.8663,
+      "mrr": 0.7187,
+      "log_loss": 1.2304,
+      "brier_score": 0.5771,
+      "ece": 0.0042
+    },
+    "LightGBM (Mixed-Vis)": {
+      "n_passes": 2206,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.5576,
+      "top3_acc": 0.8599,
+      "mrr": 0.72,
+      "log_loss": 1.2349,
+      "brier_score": 0.5808,
+      "ece": 0.0045
+    },
+    "Set-Attention NN": {
+      "n_passes": 2206,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.539,
+      "top3_acc": 0.8649,
+      "mrr": 0.7127,
+      "log_loss": 1.2514,
+      "brier_score": 0.5908,
+      "ece": 0.0053
+    },
+    "Ensemble (LGBM + SetAttn)": {
+      "n_passes": 2206,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.5589,
+      "top3_acc": 0.8694,
+      "mrr": 0.7253,
+      "log_loss": 1.2048,
+      "brier_score": 0.5714,
+      "ece": 0.0039
+    }
+  },
+  "test_fov": {
+    "Nearest Teammate": {
+      "n_passes": 1580,
+      "mean_candidates": 5.98,
+      "top1_acc": 0.2873,
+      "top3_acc": 0.7424,
+      "mrr": 0.5376,
+      "log_loss": 1.5961,
+      "brier_score": 0.7713,
+      "ece": 0.0052
+    },
+    "Heuristic Baseline": {
+      "n_passes": 1580,
+      "mean_candidates": 5.98,
+      "top1_acc": 0.4835,
+      "top3_acc": 0.8405,
+      "mrr": 0.6742,
+      "log_loss": 1.3894,
+      "brier_score": 0.6721,
+      "ece": 0.0165
+    },
+    "LightGBM (Full-Pitch)": {
+      "n_passes": 1580,
+      "mean_candidates": 5.98,
+      "top1_acc": 0.6101,
+      "top3_acc": 0.9184,
+      "mrr": 0.7665,
+      "log_loss": 0.9956,
+      "brier_score": 0.509,
+      "ece": 0.0074
+    },
+    "LightGBM (Mixed-Vis)": {
+      "n_passes": 1580,
+      "mean_candidates": 5.98,
+      "top1_acc": 0.6171,
+      "top3_acc": 0.9297,
+      "mrr": 0.7729,
+      "log_loss": 0.9824,
+      "brier_score": 0.5053,
+      "ece": 0.0095
+    },
+    "Set-Attention NN": {
+      "n_passes": 1580,
+      "mean_candidates": 5.98,
+      "top1_acc": 0.6139,
+      "top3_acc": 0.9234,
+      "mrr": 0.771,
+      "log_loss": 0.9779,
+      "brier_score": 0.503,
+      "ece": 0.0086
+    },
+    "Ensemble (LGBM + SetAttn)": {
+      "n_passes": 1580,
+      "mean_candidates": 5.98,
+      "top1_acc": 0.6196,
+      "top3_acc": 0.931,
+      "mrr": 0.7768,
+      "log_loss": 0.9522,
+      "brier_score": 0.4919,
+      "ece": 0.0062
+    }
+  },
+  "stratified_distance_full": {
+    "short (<12m)": {
+      "n_passes": 698,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.5931,
+      "top3_acc": 0.9169,
+      "mrr": 0.7558,
+      "log_loss": 1.0722,
+      "brier_score": 0.5396,
+      "ece": 0.0093
+    },
+    "medium (12-25m)": {
+      "n_passes": 1161,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.6202,
+      "top3_acc": 0.8932,
+      "mrr": 0.7667,
+      "log_loss": 1.0561,
+      "brier_score": 0.5039,
+      "ece": 0.0059
+    },
+    "long (>=25m)": {
+      "n_passes": 347,
+      "mean_candidates": 10.0,
+      "top1_acc": 0.2853,
+      "top3_acc": 0.6945,
+      "mrr": 0.5258,
+      "log_loss": 1.9692,
+      "brier_score": 0.8613,
+      "ece": 0.0409
+    }
+  },
+  "stratified_distance_fov": {
+    "short (<12m)": {
+      "n_passes": 634,
+      "mean_candidates": 6.07,
+      "top1_acc": 0.6309,
+      "top3_acc": 0.9511,
+      "mrr": 0.7877,
+      "log_loss": 0.8936,
+      "brier_score": 0.474,
+      "ece": 0.0123
+    },
+    "medium (12-25m)": {
+      "n_passes": 829,
+      "mean_candidates": 5.91,
+      "top1_acc": 0.6466,
+      "top3_acc": 0.9385,
+      "mrr": 0.7936,
+      "log_loss": 0.8967,
+      "brier_score": 0.4637,
+      "ece": 0.0093
+    },
+    "long (>=25m)": {
+      "n_passes": 117,
+      "mean_candidates": 6.03,
+      "top1_acc": 0.3675,
+      "top3_acc": 0.7692,
+      "mrr": 0.5988,
+      "log_loss": 1.6633,
+      "brier_score": 0.7891,
+      "ece": 0.0794
+    }
+  },
+  "completed_pass_creative_rate_lt15pct": 0.1821,
+  "top20_feature_importances_gain": [
+    {
+      "feature": "min_def_angle_to_lane",
+      "gain_share": 0.1562
+    },
+    {
+      "feature": "angle_to_carrier_vel",
+      "gain_share": 0.153
+    },
+    {
+      "feature": "pass_corridor_interception_margin",
+      "gain_share": 0.0472
+    },
+    {
+      "feature": "recv_speed",
+      "gain_share": 0.0405
+    },
+    {
+      "feature": "carrier_speed",
+      "gain_share": 0.0319
+    },
+    {
+      "feature": "dist_ratio_to_mean",
+      "gain_share": 0.0315
+    },
+    {
+      "feature": "dist_minus_min_dist",
+      "gain_share": 0.0291
+    },
+    {
+      "feature": "recv_vel_toward_carrier",
+      "gain_share": 0.0257
+    },
+    {
+      "feature": "recv_future_space",
+      "gain_share": 0.0247
+    },
+    {
+      "feature": "ball_to_carrier_dist",
+      "gain_share": 0.024
+    },
+    {
+      "feature": "rel_progress_rank",
+      "gain_share": 0.0237
+    },
+    {
+      "feature": "pass_dist",
+      "gain_share": 0.0222
+    },
+    {
+      "feature": "recv_nearest_def_dist",
+      "gain_share": 0.0214
+    },
+    {
+      "feature": "goal_dist_gain",
+      "gain_share": 0.0203
+    },
+    {
+      "feature": "rel_dist_rank",
+      "gain_share": 0.0161
+    },
+    {
+      "feature": "cos_pass_angle",
+      "gain_share": 0.0145
+    },
+    {
+      "feature": "recv_dist_to_own_goal",
+      "gain_share": 0.0141
+    },
+    {
+      "feature": "abs_dy",
+      "gain_share": 0.0132
+    },
+    {
+      "feature": "min_def_lane_ratio",
+      "gain_share": 0.0132
+    },
+    {
+      "feature": "recv_local_teammate_dist",
+      "gain_share": 0.013
+    }
+  ]
+}
