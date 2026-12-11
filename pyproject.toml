@@ -17,6 +17,10 @@ dependencies = [
     "opencv-python-headless>=4.10",
     "tqdm>=4.66",
     "requests>=2.32",
+    "ultralytics>=8.4.234",
+    "huggingface-hub>=2.7.0",
+    "gdown>=6.5.2",
+    "lap>=0.5.12",
 ]
 
 [dependency-groups]

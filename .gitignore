@@ -5,6 +5,8 @@ __pycache__/
 .DS_Store
 data/raw/
 data/processed/
+data/broadcast/
+data/weights/
 *.egg-info/
 dist/
 build/
