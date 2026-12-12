@@ -51,6 +51,63 @@ def _scale_pt(
     return x * sx, y * sy
 
 
+def _place_broadcast_arc_pill(
+    pts_draw: np.ndarray,
+    player_boxes: list[tuple[float, float, float, float]],
+    placed_pills: list[tuple[float, float]],
+    out_w: int,
+    out_h: int,
+) -> tuple[float, float] | None:
+    """Pick a crisp anchor along a projected turf pass arc avoiding player bodies & other pills."""
+    n = len(pts_draw)
+    if n < 2:
+        return None
+    mid_idx = n // 2
+    candidate_indices = [
+        idx
+        for idx in (mid_idx, max(1, int(n * 0.40)), min(n - 2, int(n * 0.62)), max(1, int(n * 0.30)), min(n - 2, int(n * 0.72)))
+        if 0 <= idx < n
+    ]
+    best_pt: tuple[float, float] | None = None
+    best_cost = float("inf")
+
+    for idx in candidate_indices:
+        p = pts_draw[idx]
+        p_prev = pts_draw[max(0, idx - 1)]
+        p_next = pts_draw[min(n - 1, idx + 1)]
+        dx = float(p_next[0] - p_prev[0])
+        dy = float(p_next[1] - p_prev[1])
+        norm = max(1e-6, math.hypot(dx, dy))
+        nx, ny = -dy / norm, dx / norm
+
+        for perp in (0.0, -16.0, 16.0, -26.0, 26.0):
+            cx = float(p[0]) + nx * perp
+            cy = float(p[1]) + ny * perp
+            if not (28.0 < cx < out_w - 28.0 and 50.0 < cy < out_h - 22.0):
+                continue
+
+            cost = abs(idx - mid_idx) * 2.5 + abs(perp) * 0.45
+            # Penalize overlapping any player's foot/body region
+            for bx1, by1, bx2, by2 in player_boxes:
+                dx_b = max(bx1 - 14.0 - cx, 0.0, cx - (bx2 + 14.0))
+                dy_b = max(by1 - 10.0 - cy, 0.0, cy - (by2 + 10.0))
+                d_box = math.hypot(dx_b, dy_b)
+                if d_box < 16.0:
+                    cost += (16.0 - d_box) * 14.0
+            # Penalize overlapping already-placed pills
+            for ox, oy in placed_pills:
+                if abs(cx - ox) < 48.0 and abs(cy - oy) < 24.0:
+                    cost += ((48.0 - abs(cx - ox)) + (24.0 - abs(cy - oy))) * 12.0
+
+            if cost < best_cost:
+                best_cost = cost
+                best_pt = (cx, cy)
+                if cost == 0.0:
+                    return best_pt
+
+    return best_pt
+
+
 def render_broadcast_overlay(
     frame_rgb: np.ndarray,
     frame_state: FrameState,
@@ -106,6 +163,10 @@ def render_broadcast_overlay(
             )
 
     # 2. Optional subtle projected Top-3 pass-option arcs on the turf (drawn UNDER player rings)
+    scaled_player_boxes = [
+        (x1 * sx, y1 * sy, x2 * sx, y2 * sy)
+        for x1, y1, x2, y2 in overlay_data.player_bboxes.values()
+    ]
     arc_badges: list[tuple[float, float, str, tuple[int, int, int]]] = []
     if show_broadcast_arcs and carrier is not None and pass_probs and H is not None:
         ranked = sorted(
@@ -114,6 +175,7 @@ def render_broadcast_overlay(
             reverse=True,
         )[:3]
         ranked = [(pid, prob) for pid, prob in ranked if prob >= 0.06]
+        arc_pill_candidates: list[tuple[int, np.ndarray, str, tuple[int, int, int]]] = []
         # Draw lowest-rank first so #1 renders cleanly on top
         for rank_idx in range(len(ranked) - 1, -1, -1):
             pid, prob = ranked[rank_idx]
@@ -170,11 +232,18 @@ def render_broadcast_overlay(
                     cv2.fillConvexPoly(arc_layer, tri, color, cv2.LINE_AA)
             cv2.addWeighted(arc_layer, alpha, out, 1.0 - alpha, 0.0, dst=out)
 
-            # Place crisp percentage pill near midpoint for top-2 options
+            # Queue percentage pill placement for top-2 options
             if rank_idx <= 1 and prob >= 0.14:
-                mid = pts_draw[len(pts_draw) // 2]
-                if 20 < mid[0] < out_w - 20 and 20 < mid[1] < out_h - 20:
-                    arc_badges.append((float(mid[0]), float(mid[1]), f"{prob * 100:.0f}%", color))
+                arc_pill_candidates.append((rank_idx, pts_draw, f"{prob * 100:.0f}%", color))
+
+        # Place #1 pill first so #2 nudges cleanly around it and around nearby players
+        placed_arc_pills: list[tuple[float, float]] = []
+        for _ridx, pts_draw, label, color in sorted(arc_pill_candidates, key=lambda item: item[0]):
+            pt = _place_broadcast_arc_pill(pts_draw, scaled_player_boxes, placed_arc_pills, out_w, out_h)
+            if pt is not None:
+                placed_arc_pills.append(pt)
+                arc_badges.append((pt[0], pt[1], label, color))
+        arc_badges.reverse()
 
     # 3. Sleek perspective foot ellipses for tracked players
     ranked_ids = (
@@ -544,7 +613,13 @@ def render_split_screen_demo(
 
     gif_path: Path | None = None
     if out_gif is not None:
-        gif_path = mp4_to_gif(mp4_path, out_gif, fps=min(8.0, clip_result.fps), width=580)
+        gif_path = mp4_to_gif(
+            mp4_path,
+            out_gif,
+            fps=min(7.0, clip_result.fps),
+            width=500,
+            max_colors=128,
+        )
 
     return {
         "mp4_path": mp4_path,

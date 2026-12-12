@@ -349,6 +349,8 @@ class TacticalPitchRenderer:
         carrier = fs.get_carrier()
 
         # 2. Draw predicted pass arrows (under players so circles & jersey numbers remain crisp)
+        player_radius = max(11, int(round(1.38 * self.scale)))
+        player_px_centers = [self.world_to_px(p.x, p.y) for p in fs.players]
         arrow_badges: list[tuple[tuple[float, float], str, tuple[int, int, int], float]] = []
         if carrier is not None and pass_probs:
             ranked = sorted(
@@ -361,12 +363,13 @@ class TacticalPitchRenderer:
                 for pid, prob in ranked[: self.cfg.top_k_arrows]
                 if prob >= self.cfg.min_arrow_prob
             ]
-            # Draw lowest-rank first so rank #1 renders cleanly on top
+            # Draw lowest-rank arrows first so rank #1 shaft renders cleanly on top
+            arrow_segments: list[tuple[tuple[float, float], tuple[float, float], str, tuple[int, int, int], float]] = []
             for rank_idx in range(len(top_options) - 1, -1, -1):
                 pid, prob = top_options[rank_idx]
                 target = player_map[pid]
                 color = OPTION_COLORS[min(rank_idx, len(OPTION_COLORS) - 1)]
-                badge_pos = self._draw_pass_arrow(
+                seg = self._draw_pass_arrow(
                     canvas,
                     carrier,
                     target,
@@ -374,9 +377,19 @@ class TacticalPitchRenderer:
                     rank=rank_idx + 1,
                     color=color,
                 )
-                if badge_pos is not None:
+                if seg is not None:
                     label = f"{prob * 100:.0f}%"
-                    arrow_badges.append((badge_pos, label, color, prob))
+                    arrow_segments.append((seg[0], seg[1], label, color, prob))
+
+            # Place probability pills in rank order (#1 first) with collision avoidance
+            # against player circles and higher-priority pills.
+            placed_pills: list[tuple[float, float]] = []
+            for p0, p1, label, color, prob in reversed(arrow_segments):
+                bx, by = self._place_prob_pill(p0, p1, player_px_centers, placed_pills, player_radius)
+                placed_pills.append((bx, by))
+                arrow_badges.append(((bx, by), label, color, prob))
+            # Draw pills lowest-rank first so #1 stays on top if tightly crowded
+            arrow_badges.reverse()
 
         # 3. Draw completed/attempted pass trajectory highlight if feedback active
         if pass_feedback is not None:
@@ -398,7 +411,6 @@ class TacticalPitchRenderer:
             fs.players,
             key=lambda p: (p.id == fs.carrier_id, p.is_detected),
         )
-        player_radius = max(11, int(round(1.38 * self.scale)))
         for p in ordered_players:
             self._draw_player_circle(
                 canvas,
@@ -491,7 +503,7 @@ class TacticalPitchRenderer:
         prob: float,
         rank: int,
         color: tuple[int, int, int],
-    ) -> tuple[float, float] | None:
+    ) -> tuple[tuple[float, float], tuple[float, float]] | None:
         sx, sy = self.world_to_px(carrier.x, carrier.y)
         tx, ty = self.world_to_px(target.x, target.y)
         dx, dy = tx - sx, ty - sy
@@ -564,10 +576,64 @@ class TacticalPitchRenderer:
         )
         cv2.addWeighted(overlay, alpha, canvas, 1.0 - alpha, 0.0, dst=canvas)
 
-        # Place badge 56% along shaft with slight perpendicular offset to avoid overlap
-        bx = p0[0] + (p1[0] - p0[0]) * 0.56
-        by = p0[1] + (p1[1] - p0[1]) * 0.56
-        return (bx, by)
+        return (p0, p1)
+
+    def _place_prob_pill(
+        self,
+        p0: tuple[float, float],
+        p1: tuple[float, float],
+        player_centers: Sequence[tuple[float, float]],
+        placed_pills: Sequence[tuple[float, float]],
+        player_radius: int,
+    ) -> tuple[float, float]:
+        """Choose a pill anchor near the arrow midpoint that avoids player circles & other pills."""
+        dx = p1[0] - p0[0]
+        dy = p1[1] - p0[1]
+        seg_len = max(1e-6, math.hypot(dx, dy))
+        nx, ny = -dy / seg_len, dx / seg_len
+
+        min_player_clr = float(player_radius) + 21.0
+        min_pill_clr_x = 50.0
+        min_pill_clr_y = 26.0
+        pad_x = 26.0
+        pad_y = 14.0
+
+        best_pt = (p0[0] + dx * 0.56, p0[1] + dy * 0.56)
+        best_cost = float("inf")
+
+        for t in (0.56, 0.45, 0.66, 0.36, 0.74):
+            for perp in (0.0, 18.0, -18.0, 28.0, -28.0):
+                cx = p0[0] + dx * t + nx * perp
+                cy = p0[1] + dy * t + ny * perp
+                # Small preference for staying close to the natural midpoint on the shaft
+                cost = abs(t - 0.56) * 28.0 + abs(perp) * 0.55
+
+                # Penalize drifting outside the pitch interior
+                if cx < self.pitch_left + pad_x or cx > self.pitch_right - pad_x:
+                    cost += 250.0
+                if cy < self.pitch_top + pad_y or cy > self.pitch_bottom - pad_y:
+                    cost += 250.0
+
+                # Penalize overlapping any player circle
+                for px, py in player_centers:
+                    d = math.hypot(cx - px, cy - py)
+                    if d < min_player_clr:
+                        cost += (min_player_clr - d) * 14.0
+
+                # Penalize overlapping already-placed higher-priority pills
+                for ox, oy in placed_pills:
+                    if abs(cx - ox) < min_pill_clr_x and abs(cy - oy) < min_pill_clr_y:
+                        overlap_x = min_pill_clr_x - abs(cx - ox)
+                        overlap_y = min_pill_clr_y - abs(cy - oy)
+                        cost += (overlap_x + overlap_y) * 12.0
+
+                if cost < best_cost:
+                    best_cost = cost
+                    best_pt = (cx, cy)
+                    if cost == 0.0:
+                        return best_pt
+
+        return best_pt
 
     def _draw_player_circle(
         self,
@@ -740,6 +806,57 @@ class TacticalPitchRenderer:
                 )
                 rx = x0 - 10
 
+    def _choose_toast_rect(
+        self,
+        fb: PassFeedbackOverlay,
+        box_w: int,
+        box_h: int,
+    ) -> tuple[int, int, int, int]:
+        """Pick a static toast corner with maximum clearance from the pass & receiver.
+
+        Decided solely from fixed pass endpoints (`passer_xy`, `receiver_xy`), so the
+        toast stays rock-steady for its entire fade-out without jumping mid-animation.
+        Prefers top-right or top-left, falling back to bottom corners only if a long
+        far-touchline switch crowds both top corners.
+        """
+        margin = 12
+        top_left = (self.pitch_left + margin, self.pitch_top + margin, self.pitch_left + margin + box_w, self.pitch_top + margin + box_h)
+        top_right = (self.pitch_right - margin - box_w, self.pitch_top + margin, self.pitch_right - margin, self.pitch_top + margin + box_h)
+        bot_left = (self.pitch_left + margin, self.pitch_bottom - margin - box_h, self.pitch_left + margin + box_w, self.pitch_bottom - margin)
+        bot_right = (self.pitch_right - margin - box_w, self.pitch_bottom - margin - box_h, self.pitch_right - margin, self.pitch_bottom - margin)
+
+        rx, ry = self.world_to_px(*fb.receiver_xy)
+        px, py = self.world_to_px(*fb.passer_xy)
+        mx, my = 0.5 * (rx + px), 0.5 * (ry + py)
+
+        def _point_rect_dist(x: float, y: float, rect: tuple[int, int, int, int]) -> float:
+            x0, y0, x1, y1 = rect
+            dx = max(x0 - x, 0.0, x - x1)
+            dy = max(y0 - y, 0.0, y - y1)
+            return math.hypot(dx, dy)
+
+        def _clearance_score(rect: tuple[int, int, int, int], bonus: float = 0.0) -> float:
+            d_recv = _point_rect_dist(rx, ry, rect)
+            d_pass = _point_rect_dist(px, py, rect)
+            d_mid = _point_rect_dist(mx, my, rect)
+            # Receiver carries the ball & active outgoing arrows, so weight clearance heavily
+            return 2.0 * min(d_recv, 220.0) + 1.0 * min(d_pass, 180.0) + 0.6 * min(d_mid, 180.0) + bonus
+
+        # Check top-left vs top-right first (slight tie-break toward top-right)
+        tl_min = min(_point_rect_dist(rx, ry, top_left), _point_rect_dist(px, py, top_left))
+        tr_min = min(_point_rect_dist(rx, ry, top_right), _point_rect_dist(px, py, top_right))
+        if max(tl_min, tr_min) >= 28.0:
+            return top_left if _clearance_score(top_left) > _clearance_score(top_right, bonus=12.0) else top_right
+
+        # Long far-touchline switch crowding both top corners -> pick clearest among all 4
+        candidates = [
+            (top_right, 12.0),
+            (top_left, 6.0),
+            (bot_left, 0.0),
+            (bot_right, 0.0),
+        ]
+        return max(candidates, key=lambda item: _clearance_score(item[0], bonus=item[1]))[0]
+
     def _draw_pass_feedback_toast(
         self,
         draw: ImageDraw.ImageDraw,
@@ -771,10 +888,7 @@ class TacticalPitchRenderer:
         bb_det = draw.textbbox((0, 0), detail, font=self._font_callout_sub)
         box_w = max(340, int(max(bb_head[2] - bb_head[0], bb_det[2] - bb_det[0])) + 32)
         box_h = 56
-        x1 = self.pitch_right - 12
-        x0 = x1 - box_w
-        y0 = self.pitch_top + 12
-        y1 = y0 + box_h
+        x0, y0, x1, y1 = self._choose_toast_rect(fb, box_w, box_h)
 
         draw.rounded_rectangle(
             [x0, y0, x1, y1],

@@ -89,6 +89,7 @@ def mp4_to_gif(
     *,
     fps: float = 10.0,
     width: int = 960,
+    max_colors: int = 160,
 ) -> Path:
     """Convert an MP4 clip into a high-quality palette-optimized GIF via ffmpeg."""
     gif_path = Path(gif_path)
@@ -99,8 +100,8 @@ def mp4_to_gif(
 
     vf = (
         f"fps={fps},scale={width}:-1:flags=lanczos,"
-        "split[s0][s1];[s0]palettegen=max_colors=192:stats_mode=diff[p];"
-        "[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+        f"split[s0][s1];[s0]palettegen=max_colors={max_colors}:stats_mode=diff[p];"
+        "[s1][p]paletteuse=dither=bayer:bayer_scale=4"
     )
     cmd = [ffmpeg, "-y", "-i", str(mp4_path), "-vf", vf, "-loop", "0", str(gif_path)]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)

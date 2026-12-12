@@ -7,7 +7,13 @@ import math
 import numpy as np
 
 from soccer_pass.schema import BallState, FrameState, PlayerState
-from soccer_pass.viz import PassFeedbackOverlay, PassProbabilitySmoother, RenderConfig, render_frame
+from soccer_pass.viz import (
+    PassFeedbackOverlay,
+    PassProbabilitySmoother,
+    RenderConfig,
+    TacticalPitchRenderer,
+    render_frame,
+)
 
 
 def test_render_frame_output_shape_and_dtype() -> None:
@@ -62,3 +68,44 @@ def test_probability_smoother_resets_on_carrier_change() -> None:
     p3 = sm.update(2, {1: 0.15, 3: 0.85})
     assert math.isclose(p3[3], 0.85, abs_tol=1e-6)
     assert 2 not in p3
+
+
+def test_adaptive_toast_placement_and_pill_clearance() -> None:
+    """Toast flips away from active play in top-right; prob pills avoid player circles."""
+    renderer = TacticalPitchRenderer(RenderConfig(width=1280, height=640))
+    pitch_mid_x = 0.5 * (renderer.pitch_left + renderer.pitch_right)
+
+    # Action in top-right quadrant -> toast must move to top-left
+    fb_right = PassFeedbackOverlay(
+        passer_xy=(22.0, 12.0),
+        receiver_xy=(18.0, 26.0),
+        receiver_id=14,
+        predicted_prob=0.92,
+        predicted_rank=1,
+        outcome="successful",
+        is_creative=False,
+    )
+    x0_r, y0_r, x1_r, _ = renderer._choose_toast_rect(fb_right, box_w=340, box_h=56)
+    assert 0.5 * (x0_r + x1_r) < pitch_mid_x
+    assert y0_r == renderer.pitch_top + 12
+
+    # Action in top-left quadrant -> toast stays in top-right
+    fb_left = PassFeedbackOverlay(
+        passer_xy=(-24.0, 18.0),
+        receiver_xy=(-18.0, 24.0),
+        receiver_id=8,
+        predicted_prob=0.65,
+        predicted_rank=1,
+        outcome="successful",
+        is_creative=False,
+    )
+    x0_l, y0_l, x1_l, _ = renderer._choose_toast_rect(fb_left, box_w=340, box_h=56)
+    assert 0.5 * (x0_l + x1_l) > pitch_mid_x
+    assert y0_l == renderer.pitch_top + 12
+
+    # Pill placement nudges away from a player standing dead-center on the arrow midpoint
+    p0 = renderer.world_to_px(-10.0, 0.0)
+    p1 = renderer.world_to_px(20.0, 0.0)
+    mid = (p0[0] + (p1[0] - p0[0]) * 0.56, p0[1] + (p1[1] - p0[1]) * 0.56)
+    chosen = renderer._place_prob_pill(p0, p1, player_centers=[mid], placed_pills=[], player_radius=12)
+    assert math.hypot(chosen[0] - mid[0], chosen[1] - mid[1]) >= 16.0
