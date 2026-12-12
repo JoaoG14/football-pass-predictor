@@ -129,13 +129,82 @@ def test_homography_canonical_convention_and_roundtrip() -> None:
 def _make_synthetic_player_frame(
     jersey_bgr: tuple[int, int, int],
     *,
+    shorts_bgr: tuple[int, int, int] | None = None,
+    back_number_bgr: tuple[int, int, int] | None = None,
+    back_number_coverage: float = 0.0,
     grass_bgr: tuple[int, int, int] = (48, 128, 56),
 ) -> tuple[np.ndarray, tuple[float, float, float, float]]:
-    """Build a synthetic green-turf frame containing one player wearing `jersey_bgr`."""
+    """Build a synthetic green-turf frame containing one player with optional shorts & back number."""
     img = np.full((200, 200, 3), grass_bgr, dtype=np.uint8)
-    # Draw player bbox (60, 40, 120, 160) with torso colored `jersey_bgr`
-    img[55:115, 72:108] = jersey_bgr
+    # Player bbox is (60, 40, 120, 160): bw=60, bh=120
+    # Torso: y in [59..102] (0.16..0.52), shorts: y in [102..129] (0.52..0.74)
+    img[58:104, 72:108] = jersey_bgr
+    img[104:132, 74:106] = shorts_bgr if shorts_bgr is not None else jersey_bgr
+    if back_number_bgr is not None and back_number_coverage > 0.0:
+        # Draw a large centered bright back number block inside the upper torso
+        h_t, w_t = 104 - 58, 108 - 72
+        scale = math.sqrt(min(0.85, max(0.05, back_number_coverage)))
+        nh = max(4, int(round(h_t * scale)))
+        nw = max(4, int(round(w_t * scale)))
+        y0 = 58 + (h_t - nh) // 2
+        x0 = 72 + (w_t - nw) // 2
+        img[y0 : y0 + nh, x0 : x0 + nw] = back_number_bgr
     return img, (60.0, 40.0, 120.0, 160.0)
+
+
+def test_dark_kit_large_white_back_number_never_flips_team() -> None:
+    """Regression test: dark jerseys with large bright white back numbers stay rock-solid."""
+    white_img, bbox = _make_synthetic_player_frame((240, 245, 248))
+    # Dark charcoal-navy under stadium bounce light (low V, slight green/teal cast)
+    dark_front_img, _ = _make_synthetic_player_frame((58, 66, 48))
+    # Same dark player turned away showing a large white back number (52% of torso area)
+    dark_back_img, _ = _make_synthetic_player_frame(
+        (58, 66, 48),
+        shorts_bgr=(54, 62, 46),
+        back_number_bgr=(245, 248, 250),
+        back_number_coverage=0.52,
+    )
+    # Extreme transient occlusion/glare frame (entire torso bleached white, dark shorts)
+    extreme_glare_img, _ = _make_synthetic_player_frame(
+        (242, 244, 246),
+        shorts_bgr=(54, 62, 46),
+    )
+
+    samples = []
+    # 5 white tracks (1..5) and 5 dark tracks (6..10) over 80 frames
+    for fid in range(80):
+        for tid in range(1, 6):
+            s = extract_jersey_sample(white_img, bbox, tid, frame_id=fid)
+            assert s is not None
+            samples.append(s)
+        for tid in range(6, 11):
+            if tid == 9 and 20 <= fid < 50:
+                # Track 9 turns away for 30 frames showing a huge white back number
+                img = dark_back_img
+            elif tid == 10 and 30 <= fid < 52:
+                # Track 10 suffers a 22-frame temporary mid-clip glare/occlusion island
+                img = extreme_glare_img
+            else:
+                img = dark_front_img
+            s = extract_jersey_sample(img, bbox, tid, frame_id=fid)
+            assert s is not None
+            samples.append(s)
+
+    clf = ClipTeamClassifier(team_names=("team_0", "team_1"))
+    clf.fit(samples)
+
+    # Every white track stays team_0 and every dark track (including 9 & 10) stays team_1
+    # across ALL 80 frames with ZERO flips.
+    for fid in range(80):
+        for tid in range(1, 6):
+            assert clf.predict_track(tid, frame_id=fid) == "team_0"
+        for tid in range(6, 11):
+            assert clf.predict_track(tid, frame_id=fid) == "team_1"
+
+    # Even an out-of-sample single back-view crop classifies directly into the dark cluster
+    back_sample = extract_jersey_sample(dark_back_img, bbox, 999, frame_id=0)
+    assert back_sample is not None
+    assert clf.predict_track(999, sample=back_sample) == "team_1"
 
 
 def test_clip_team_classifier_consistency_and_id_swap_recovery() -> None:

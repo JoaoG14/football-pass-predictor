@@ -300,7 +300,40 @@ def extract_broadcast_tracks(
             else:
                 break
 
-    # Global clip-level 2-team clustering (zero mid-clip team flips)
+    # Filter out ultra-short spurious touchline/assistant-referee track blips (<6 frames on full clips)
+    # and lock goalkeeper track IDs across the clip so frame-level YOLO player/GK role flicker
+    # never flips a goalkeeper's team assignment or pollutes outfield jersey clustering.
+    track_onpitch_counts: dict[int, int] = defaultdict(int)
+    track_gk_counts: dict[int, int] = defaultdict(int)
+    track_xs: dict[int, list[float]] = defaultdict(list)
+    for rdet, cal in zip(raw_dets, calibs):
+        if cal.homography is None:
+            continue
+        for ent in rdet.entities:
+            if ent.role == "referee" or ent.track_id is None:
+                continue
+            wx, wy = project_points(cal.homography, np.array(ent.foot_px, dtype=np.float64))
+            if -54.2 <= wx <= 54.2 and -35.2 <= wy <= 35.2:
+                track_onpitch_counts[ent.track_id] += 1
+                track_xs[ent.track_id].append(float(wx))
+                if ent.role == "goalkeeper":
+                    track_gk_counts[ent.track_id] += 1
+
+    min_track_frames = min(6, max(1, len(raw_dets) // 4))
+    valid_track_ids = {tid for tid, cnt in track_onpitch_counts.items() if cnt >= min_track_frames}
+    gk_track_median_x: dict[int, float] = {}
+    for tid in valid_track_ids:
+        n_tot = track_onpitch_counts[tid]
+        n_gk = track_gk_counts.get(tid, 0)
+        med_x = float(np.median(track_xs[tid]))
+        if (n_gk / max(1, n_tot)) >= 0.20 or (n_gk >= 3 and abs(med_x) >= 30.0):
+            gk_track_median_x[tid] = med_x
+    gk_track_ids = set(gk_track_median_x.keys())
+
+    # Global clip-level 2-team clustering over outfield tracks only (zero mid-clip team flips)
+    jersey_samples = [
+        s for s in jersey_samples if s.track_id in valid_track_ids and s.track_id not in gk_track_ids
+    ]
     team_clf = ClipTeamClassifier(team_names=("team_0", "team_1"))
     team_clf.fit(jersey_samples)
     team_styles = team_clf.team_styles
@@ -319,7 +352,12 @@ def extract_broadcast_tracks(
         if cal.homography is None:
             continue
         for ent in rdet.entities:
-            if ent.role == "player" and ent.track_id is not None:
+            if (
+                ent.role == "player"
+                and ent.track_id is not None
+                and ent.track_id in valid_track_ids
+                and ent.track_id not in gk_track_ids
+            ):
                 wx, wy = project_points(cal.homography, np.array(ent.foot_px, dtype=np.float64))
                 if -54.0 <= wx <= 54.0 and -35.0 <= wy <= 35.0:
                     tname = team_clf.predict_track(ent.track_id)
@@ -369,7 +407,7 @@ def extract_broadcast_tracks(
                 if ent.role == "referee":
                     referee_bboxes.append(ent.bbox_xyxy)
                     continue
-                if ent.track_id is None or ent.track_id in seen_ids:
+                if ent.track_id is None or ent.track_id in seen_ids or ent.track_id not in valid_track_ids:
                     continue
 
                 wx_raw, wy_raw = project_points(H, np.array(ent.foot_px, dtype=np.float64))
@@ -378,8 +416,8 @@ def extract_broadcast_tracks(
                     continue
 
                 seen_ids.add(ent.track_id)
-                if ent.role == "goalkeeper":
-                    team = assign_goalkeeper_team(float(wx_raw), team_attack_dirs)
+                if ent.track_id in gk_track_ids:
+                    team = assign_goalkeeper_team(gk_track_median_x[ent.track_id], team_attack_dirs)
                 else:
                     team = team_clf.predict_track(ent.track_id, frame_id=rdet.frame_id)
 
