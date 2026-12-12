@@ -1,6 +1,10 @@
 # Soccer Next-Pass Predictor
 
-Real-time soccer next-pass prediction directly from broadcast TV footage: a modular computer-vision tracking & pitch-calibration pipeline converts raw broadcast video into canonical `105m × 68m` tracking trajectories (`FrameState`), feeding a calibrated **LightGBM + Set-Attention Transformer** ensemble (`61.96%` Top-1 / `93.10%` Top-3 / `0.0062` ECE on unseen broadcast-FOV matches, `0.75 ms/frame`) and a synchronized split-screen 2D tactical radar.
+Real-time next-pass prediction directly from broadcast TV soccer footage. A modular two-pass computer-vision & pitch-calibration pipeline converts raw broadcast video into canonical `105m × 68m` tracking trajectories (`FrameState`), feeding a calibrated **LightGBM + Set-Attention Transformer** ensemble and a synchronized split-screen 2D tactical radar.
+
+| Broadcast FOV Top-1 | Broadcast FOV Top-3 | Calibration (ECE) | Ensemble Inference | Pitch Calibration Error | Mid-Clip Team Flips |
+|---:|---:|---:|---:|---:|---:|
+| **61.96%** | **93.10%** | **0.0062** | **0.75 ms / frame** | **0.33–0.34 m** | **0** |
 
 ![Split-screen broadcast CV and live 2D pass-probability radar demo](artifacts/demos/broadcast_split_screen_demo.gif)
 
@@ -20,57 +24,39 @@ Real-time soccer next-pass prediction directly from broadcast TV footage: a modu
 
 ## End-to-End Architecture
 
-```
-Raw Broadcast TV Clip (MP4)
-        │
-        ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│  Broadcast Computer Vision (`src/soccer_pass/cv/`)                      │
-│  • YOLO11m player/GK/referee/ball + dedicated ball YOLO + BYTETracker   │
-│  • YOLOv8x-pose 32-keypoint FIFA pitch calibration (RANSAC + optical-   │
-│    flow fallback + 3×3 anchor-grid temporal homography smoothing)       │
-│  • Back-number-resistant jersey + shorts CIE Lab clustering (turf-only  │
-│    HSV mask, global consensus + 1-changepoint swap detection, GK lock)  │
-│  • Strictly causal trailing-OLS kinematics + ball gap interpolation     │
-│  • Hysteresis-debounced possession attribution & pass-event detection   │
-└─────────────────────────────────────────────────────────────────────────┘
-        │  Canonical `FrameState` (105m × 68m, center origin, +y far touchline)
-        ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│  Feature Engineering, Pass Ensemble & 2D Radar (`schema/`,              │
-│  `features/`, `model/`, `viz/`)                                         │
-│  • 61 pure-FrameState geometric, cover-shadow, pressure & space features│
-│  • Variable-N LightGBM Grouped-Softmax + Set-Attention NN ensemble      │
-│  • EMA-smoothed Top-3 probabilities + live pass/creative-pass feedback  │
-│  • Split-screen compositor: Broadcast turf arcs + 2D Tactical Radar     │
-│    with adaptive toast placement & collision-free probability pills     │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/architecture.png">
+    <img alt="Soccer Next-Pass Predictor End-to-End Architecture" src="docs/architecture.png" width="100%">
+  </picture>
+</p>
 
-### Repository Layout
+<p align="center">
+  <sub>Editable Excalidraw source: <a href="docs/architecture.excalidraw"><code>docs/architecture.excalidraw</code></a> (open in <a href="https://excalidraw.com">excalidraw.com</a> or the VS Code Excalidraw extension).</sub>
+</p>
 
-```
-soccer-pass-predictor/
-├── src/soccer_pass/
-│   ├── schema/        # Canonical 105m x 68m FrameState contract (CV <-> ML seam)
-│   ├── cv/            # Broadcast CV: YOLO + BYTETracker, 32-kp homography, teams, possession, compositor
-│   ├── data/          # SkillCorner Open Data downloader, parser & chronological match splits
-│   ├── features/      # 61 pure-FrameState geometric, lane, pressure, space & relative features
-│   ├── model/         # Baselines, LightGBM softmax ranker, Set-Attention NN & stateless inference API
-│   └── viz/           # Reusable 2D tactical pitch renderer, EMA smoother & H.264/GIF exporter
-├── scripts/
-│   ├── run_broadcast_pipeline.py   # End-to-end CLI for any broadcast MP4 -> JSONL + split-screen MP4/GIF
-│   ├── download_data.py            # Download 19 SkillCorner Open Data matches
-│   ├── prepare_dataset.py          # Extract pre-pass decision snapshots & canonical features
-│   ├── train_and_benchmark.py      # Train & evaluate all models on unseen held-out matches
-│   └── render_demo.py              # Render 2D tactical demo on held-out tracking matches
-├── artifacts/
-│   ├── models/        # Saved production Ensemble + standalone LightGBM weights
-│   ├── reports/       # Offline benchmark metrics, feature importances & calibration plots
-│   └── demos/         # Split-screen broadcast MP4/GIF/keyframes + held-out 2D radar demo
-├── tests/             # Unit, regression & integration tests (16/16 passing)
-└── LICENSE            # MIT License
-```
+- **Stage 1 — Broadcast Computer Vision ([`src/soccer_pass/cv/`](src/soccer_pass/cv/)):** Two-pass extraction combining `YOLO11m` (`1280px`) + dedicated ball YOLO (`1280px`) + `BYTETracker`, `YOLOv8x-pose` 32-keypoint FIFA homography (RANSAC + Lucas-Kanade optical-flow fallback + `3×3` anchor-grid smoothing), back-number-resistant CIE Lab torso/shorts team clustering with global consensus & 1-changepoint ID-swap recovery, strictly causal trailing-OLS kinematics (`0.40s` window), and hysteresis-debounced possession & pass-event detection.
+- **Core Seam — Canonical `FrameState` ([`src/soccer_pass/schema/`](src/soccer_pass/schema/)):** Unified `105m × 68m` pitch contract (center origin `(0, 0)`, `+y` far touchline) shared identically by live broadcast CV, offline SkillCorner open tracking data, and persisted JSONL tracks (`--tracks-out` / `--from-tracks` for zero-CV-rerun iteration).
+- **Stage 2 — Feature Engineering & Pass Ensemble ([`features/`](src/soccer_pass/features/), [`model/`](src/soccer_pass/model/)):** Rotates each frame left-to-right and extracts 61 pure-`FrameState` geometric, cover-shadow, pressure, space, zone, and relative-rank features over variable visible teammates (`N ≥ 1`), scored by a temperature-calibrated (`T = 0.950`) log-linear pool of **LightGBM Grouped-Softmax** (`0.55`) and a 2-layer **Set-Attention Transformer** (`0.45`).
+- **Stage 3 — Smoothing & Split-Screen Output ([`viz/`](src/soccer_pass/viz/), [`cv/compositor.py`](src/soccer_pass/cv/compositor.py)):** Carrier-keyed EMA smoothing (`α = 0.26`, instant reset on possession change) with live Top-1/Top-3 and creative-pass (`p < 15%`) badges, composited into broadcast turf arcs (inverse homography `H⁻¹` + collision-free probability pills) paired with the 2D tactical pitch radar and adaptive toast placement.
+
+---
+
+## Repository Layout
+
+| Path | Responsibility |
+|---|---|
+| [`src/soccer_pass/schema/`](src/soccer_pass/schema/) | Canonical `105m × 68m` `FrameState` contract (CV ↔ ML seam) |
+| [`src/soccer_pass/cv/`](src/soccer_pass/cv/) | Broadcast CV: YOLO + BYTETracker, 32-kp homography, clip-locked teams, causal kinematics, possession & split-screen compositor |
+| [`src/soccer_pass/data/`](src/soccer_pass/data/) | SkillCorner Open Data downloader, parser & chronological match splits |
+| [`src/soccer_pass/features/`](src/soccer_pass/features/) | 61 pure-`FrameState` geometric, passing-lane, pressure, space, zone & variable-N relative features |
+| [`src/soccer_pass/model/`](src/soccer_pass/model/) | Baselines, LightGBM grouped-softmax ranker, Set-Attention Transformer & stateless `predict_pass_options()` API |
+| [`src/soccer_pass/viz/`](src/soccer_pass/viz/) | Reusable 2D tactical pitch renderer (`render_frame()`), carrier-keyed EMA smoother & H.264/GIF exporter |
+| [`scripts/`](scripts/) | End-to-end broadcast CLI ([`run_broadcast_pipeline.py`](scripts/run_broadcast_pipeline.py)), dataset prep ([`download_data.py`](scripts/download_data.py), [`prepare_dataset.py`](scripts/prepare_dataset.py)), training/eval ([`train_and_benchmark.py`](scripts/train_and_benchmark.py)) & offline demo renderers ([`render_demo.py`](scripts/render_demo.py), [`render_tracking_clip.py`](scripts/render_tracking_clip.py)) |
+| [`docs/`](docs/) | Editable Excalidraw architecture source ([`architecture.excalidraw`](docs/architecture.excalidraw)) & light/dark PNG renders |
+| [`artifacts/`](artifacts/) | Saved production Ensemble & standalone LightGBM weights ([`models/`](artifacts/models/)), offline benchmark metrics & plots ([`reports/`](artifacts/reports/)), and broadcast/held-out demo renders ([`demos/`](artifacts/demos/)) |
+| [`tests/`](tests/) | Unit, regression & integration test suite (`16/16` passing) |
 
 ---
 
