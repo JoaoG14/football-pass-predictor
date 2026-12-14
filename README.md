@@ -1,5 +1,7 @@
 # Soccer Next-Pass Predictor
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 Real-time next-pass prediction directly from broadcast TV soccer footage. A modular two-pass computer-vision & pitch-calibration pipeline converts raw broadcast video into canonical `105m × 68m` tracking trajectories (`FrameState`), feeding a calibrated **LightGBM + Set-Attention Transformer** ensemble and a synchronized split-screen 2D tactical radar.
 
 | Broadcast FOV Top-1 | Broadcast FOV Top-3 | Calibration (ECE) | Ensemble Inference | Pitch Calibration Error | Mid-Clip Team Flips |
@@ -11,11 +13,11 @@ Real-time next-pass prediction directly from broadcast TV soccer footage. A modu
 <details>
 <summary>High-resolution split-screen keyframes across two broadcast matches (White vs Blue &amp; White vs Red)</summary>
 
-**Match 1 (`2e57b9_0.mp4`, White vs Blue) — Live pass completion feedback &amp; adaptive toast placement:**
+**Match 1 (`2e57b9_0.mp4`, White vs Blue) · Live pass completion feedback &amp; adaptive toast placement:**
 ![Live broadcast split-screen pass completion feedback](artifacts/demos/broadcast_keyframe_pass.png)
 ![Live broadcast split-screen pass sequence with adaptive toast](artifacts/demos/broadcast_keyframe_sequence.png)
 
-**Match 2 (`0bfacc_0.mp4`, White vs Red) — Zero-tuning generalization across stadiums, angles &amp; kits:**
+**Match 2 (`0bfacc_0.mp4`, White vs Red) · Zero-tuning generalization across stadiums, angles &amp; kits:**
 ![Second broadcast match generalization keyframe](artifacts/demos/broadcast_keyframe_0bfacc.png)
 
 </details>
@@ -36,10 +38,10 @@ Real-time next-pass prediction directly from broadcast TV soccer footage. A modu
   <sub>Editable Excalidraw source: <a href="docs/architecture.excalidraw"><code>docs/architecture.excalidraw</code></a> (open in <a href="https://excalidraw.com">excalidraw.com</a> or the VS Code Excalidraw extension).</sub>
 </p>
 
-- **Stage 1 — Broadcast Computer Vision ([`src/soccer_pass/cv/`](src/soccer_pass/cv/)):** Two-pass extraction combining `YOLO11m` (`1280px`) + dedicated ball YOLO (`1280px`) + `BYTETracker`, `YOLOv8x-pose` 32-keypoint FIFA homography (RANSAC + Lucas-Kanade optical-flow fallback + `3×3` anchor-grid smoothing), back-number-resistant CIE Lab torso/shorts team clustering with global consensus & 1-changepoint ID-swap recovery, strictly causal trailing-OLS kinematics (`0.40s` window), and hysteresis-debounced possession & pass-event detection.
-- **Core Seam — Canonical `FrameState` ([`src/soccer_pass/schema/`](src/soccer_pass/schema/)):** Unified `105m × 68m` pitch contract (center origin `(0, 0)`, `+y` far touchline) shared identically by live broadcast CV, offline SkillCorner open tracking data, and persisted JSONL tracks (`--tracks-out` / `--from-tracks` for zero-CV-rerun iteration).
-- **Stage 2 — Feature Engineering & Pass Ensemble ([`features/`](src/soccer_pass/features/), [`model/`](src/soccer_pass/model/)):** Rotates each frame left-to-right and extracts 61 pure-`FrameState` geometric, cover-shadow, pressure, space, zone, and relative-rank features over variable visible teammates (`N ≥ 1`), scored by a temperature-calibrated (`T = 0.950`) log-linear pool of **LightGBM Grouped-Softmax** (`0.55`) and a 2-layer **Set-Attention Transformer** (`0.45`).
-- **Stage 3 — Smoothing & Split-Screen Output ([`viz/`](src/soccer_pass/viz/), [`cv/compositor.py`](src/soccer_pass/cv/compositor.py)):** Carrier-keyed EMA smoothing (`α = 0.26`, instant reset on possession change) with live Top-1/Top-3 and creative-pass (`p < 15%`) badges, composited into broadcast turf arcs (inverse homography `H⁻¹` + collision-free probability pills) paired with the 2D tactical pitch radar and adaptive toast placement.
+- **Stage 1 · Broadcast Computer Vision ([`src/soccer_pass/cv/`](src/soccer_pass/cv/)):** Two-pass extraction combining `YOLO11m` (`1280px`) + dedicated ball YOLO (`1280px`) + `BYTETracker`, `YOLOv8x-pose` 32-keypoint FIFA homography (RANSAC + Lucas-Kanade optical-flow fallback + `3×3` anchor-grid smoothing), back-number-resistant CIE Lab torso/shorts team clustering with global consensus & 1-changepoint ID-swap recovery, strictly causal trailing-OLS kinematics (`0.40s` window), and hysteresis-debounced possession & pass-event detection.
+- **Core Seam · Canonical `FrameState` ([`src/soccer_pass/schema/`](src/soccer_pass/schema/)):** Unified `105m × 68m` pitch contract (center origin `(0, 0)`, `+y` far touchline) shared identically by live broadcast CV, offline SkillCorner open tracking data, and persisted JSONL tracks (`--tracks-out` / `--from-tracks` for zero-CV-rerun iteration).
+- **Stage 2 · Feature Engineering & Pass Ensemble ([`features/`](src/soccer_pass/features/), [`model/`](src/soccer_pass/model/)):** Rotates each frame left-to-right and extracts 61 pure-`FrameState` geometric, cover-shadow, pressure, space, zone, and relative-rank features over variable visible teammates (`N ≥ 1`), scored by a temperature-calibrated (`T = 0.950`) log-linear pool of **LightGBM Grouped-Softmax** (`0.55`) and a 2-layer **Set-Attention Transformer** (`0.45`).
+- **Stage 3 · Smoothing & Split-Screen Output ([`viz/`](src/soccer_pass/viz/), [`cv/compositor.py`](src/soccer_pass/cv/compositor.py)):** Carrier-keyed EMA smoothing (`α = 0.26`, instant reset on possession change) with live Top-1/Top-3 and creative-pass (`p < 15%`) badges, composited into broadcast turf arcs (inverse homography `H⁻¹` + collision-free probability pills) paired with the 2D tactical pitch radar and adaptive toast placement.
 
 ---
 
@@ -127,7 +129,7 @@ uv run python scripts/render_demo.py --duration-sec 20.0 --interp 2
 
 ## Offline Benchmark (3 Completely Unseen Held-Out Matches)
 
-- **Dataset:** 19 closed SkillCorner A-League 2024/25 matches, **chronological match-level split** (13 train / 3 val / 3 unseen test: `2015213`, `2016236`, `2017461` — zero match leakage).
+- **Dataset:** 19 closed SkillCorner A-League 2024/25 matches, **chronological match-level split** (13 train / 3 val / 3 unseen test: `2015213`, `2016236`, `2017461`). No match appears in more than one split.
 - **Decision Snapshot:** `0.30s` (3 frames at 10fps) prior to pass release, with strictly causal velocities and zero SkillCorner precomputed analytics columns.
 - **Broadcast-Realistic Training:** Feature extraction and both learned models support variable visible player counts (`N >= 1` teammates, `M >= 0` opponents) and were trained with mixed full-pitch + broadcast-FOV visibility.
 - **Models:**
@@ -136,7 +138,7 @@ uv run python scripts/render_demo.py --duration-sec 20.0 --interp 2
   - **Set-Attention NN:** Compact permutation-equivariant 2-layer Transformer over variable-sized candidate teammate sets (`key_padding_mask`).
   - **Production Ensemble:** Validation-tuned log-linear pool (`0.55` LightGBM + `0.45` Set-Attention, `T = 0.950`).
 
-### Held-Out Test — Full Pitch (All 10 Teammates, 2,206 Passes)
+### Held-Out Test · Full Pitch (All 10 Teammates, 2,206 Passes)
 
 | Model | Top-1 Acc | Top-3 Acc | MRR | Log-Loss | Brier | ECE |
 |---|---:|---:|---:|---:|---:|---:|
@@ -147,7 +149,7 @@ uv run python scripts/render_demo.py --duration-sec 20.0 --interp 2
 | Set-Attention NN | 53.90% | 86.49% | 0.7127 | 1.2514 | 0.5908 | 0.0053 |
 | **Ensemble (LGBM + SetAttn)** | **55.89%** | **86.94%** | **0.7253** | **1.2048** | **0.5714** | **0.0039** |
 
-### Held-Out Test — Broadcast Camera FOV (Avg 5.98 Visible Teammates, 1,580 Passes)
+### Held-Out Test · Broadcast Camera FOV (Avg 5.98 Visible Teammates, 1,580 Passes)
 
 | Model | Top-1 Acc | Top-3 Acc | MRR | Log-Loss | Brier | ECE |
 |---|---:|---:|---:|---:|---:|---:|
